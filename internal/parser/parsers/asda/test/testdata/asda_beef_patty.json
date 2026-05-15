@@ -1,0 +1,40 @@
+{
+  "sku": "",
+  "brand": "Summer Grill by ASDA",
+  "name": "Summer Grill by ASDA 4 Big Smash Burgers 390g",
+  "Description": "Buy Summer Grill by ASDA 4 Big Smash Burgers 390g online at ASDA Groceries. The same great price as in store, delivered to your door or click and collect from store.",
+  "pricing": {
+    "origin_price": 4.46,
+    "member_price": 0.00,
+    "is_on_sale": true,
+    "unit_of_measure": "kg",
+    "breakdown_price": 11.44,
+    "promo": {
+      "promo_text": "Any 3 for £12",
+      "promo_link": "/groceries/promotion/any-3-for-12/10000740328",
+      "is_bundle": true,
+      "required_quantity": 3,
+      "bundle_price": 12.00,
+      "unit_price_in_bundle": 4.00
+    }
+  },
+  "nutrition":{
+    "calories": 272,
+    "total_fat_g": 20.0,
+    "protein_g": 14.0,
+    "carbs_g": 7.9,
+    "custom_attributes": {
+      "Energy kJ": 1131,
+      "Fibre": 0.7,
+      "Salt": 0.97,
+      "of which saturates": 5.6,
+      "of which sugars": 2.3
+    }
+  },
+  "size": {
+    "size_display": "390g",
+    "numeric_size": 390,
+    "size_unit": "g"
+  },
+  "scraped_at": 1778811107
+}
