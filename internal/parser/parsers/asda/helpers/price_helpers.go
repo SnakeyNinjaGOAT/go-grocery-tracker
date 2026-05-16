@@ -17,16 +17,16 @@ const rollbackLink = "www.asda.com/groceries/rollback"
 
 var bundleOfferPattern = regexp.MustCompile(`(?i)(?:any\s+)?\d+\s+for\s+£?\d+(?:\.\d+)?`)
 
-func GetPriceInfo(htmlContent string) models.PriceInfo {
+func GetPriceInfo(selection *goquery.Selection) models.PriceInfo {
 	// GetPromoINFO
-	promo := GetPromoInfo(htmlContent)
-	breakdown, unitOfMeasure := getBreakDownAndUnitOfMeasure(htmlContent)
+	promo := GetPromoInfo(selection)
+	breakdown, unitOfMeasure := getBreakDownAndUnitOfMeasure(selection)
 
-	priceInfo := populatePriceInfo(htmlContent, promo, breakdown, unitOfMeasure)
+	priceInfo := populatePriceInfo(selection, promo, breakdown, unitOfMeasure)
 	return priceInfo
 }
 
-func populatePriceInfo(htmlContent string, promo *models.Promo, breakdownPrice float64, unitOfMeasure string) models.PriceInfo {
+func populatePriceInfo(selection *goquery.Selection, promo *models.Promo, breakdownPrice float64, unitOfMeasure string) models.PriceInfo {
 	priceInfo := models.PriceInfo{}
 	priceInfo.BreakdownPrice = breakdownPrice
 	priceInfo.UnitOfMeasure = unitOfMeasure
@@ -34,13 +34,11 @@ func populatePriceInfo(htmlContent string, promo *models.Promo, breakdownPrice f
 		priceInfo.Promo = promo
 	}
 
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlContent))
-	if err != nil {
-		log.Println("Error: " + err.Error())
+	if selection == nil {
 		return models.PriceInfo{}
 	}
 
-	priceSelection := doc.Find("div[data-locator=txt-pdp-product-price]")
+	priceSelection := selection.Find("div[data-locator=txt-pdp-product-price]")
 	if priceSelection.Length() != 0 && priceSelection.Children().Length() == 1 {
 		priceInfo.OriginPrice = parser.CleanPrice(priceSelection.Text())
 	} else if priceSelection.Length() != 0 && priceSelection.Children().Length() == 2 {
@@ -56,17 +54,23 @@ func populatePriceInfo(htmlContent string, promo *models.Promo, breakdownPrice f
 	return priceInfo
 }
 
-func getBreakDownAndUnitOfMeasure(htmlContent string) (float64, string) {
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlContent))
-	if err != nil {
-		log.Println("Error: " + err.Error())
+func getBreakDownAndUnitOfMeasure(selection *goquery.Selection) (float64, string) {
+	if selection == nil {
 		return 0.00, ""
 	}
 
-	unitOfMeasureText := doc.Find("div[data-locator=txt-pdp-product-price-per-kg]").Text() // FORMAT "(price/unitofmeasure)"
+	unitOfMeasureText := selection.Find("div[data-locator=txt-pdp-product-price-per-kg]").Text() // FORMAT "(price/unitofmeasure)"
 	unitOfMeasureComponents := strings.Split(strings.TrimSpace(unitOfMeasureText), "/")
+	if len(unitOfMeasureComponents) != 2 {
+		return 0.00, ""
+	}
+
 	unitOfMeasure := unitOfMeasureComponents[1]
 	breakdownText := unitOfMeasureComponents[0]
+	if len(breakdownText) < 2 || len(unitOfMeasure) < 2 {
+		return 0.00, ""
+	}
+
 	return getBreakDownPrice(breakdownText[1:]), unitOfMeasure[:len(unitOfMeasure)-1] // strips the leading "(" and trailing ")" brackets
 
 }
@@ -80,23 +84,21 @@ func getBreakDownPrice(breakdownText string) float64 {
 	return priceNumber
 }
 
-func GetPromoInfo(htmlContent string) *models.Promo {
+func GetPromoInfo(selection *goquery.Selection) *models.Promo {
 	promo := models.Promo{}
 
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlContent))
-	if err != nil {
-		log.Println("Error: " + err.Error())
+	if selection == nil {
 		return nil
 	}
 
-	isRollback := doc.Find("img[alt='Rollback']").Length() != 0
+	isRollback := selection.Find("img[alt='Rollback']").Length() != 0
 	//unitOfMeasure := getUnitMeasure(htmlContent)
 	if isRollback {
 		promo.PromoText = "Rollback"
 		promo.PromoLink = rollbackLink
 	}
 
-	productOffer := doc.Find("a[data-locator=lnk-product-offer]")
+	productOffer := selection.Find("a[data-locator=lnk-product-offer]")
 	isProductOffer := productOffer.Length() != 0
 	if isProductOffer {
 		promo.PromoText = getPromoText(productOffer)

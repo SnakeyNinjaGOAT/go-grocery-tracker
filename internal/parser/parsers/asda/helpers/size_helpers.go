@@ -11,13 +11,12 @@ import (
 
 var sizePattern = regexp.MustCompile(`^\s*([\d.]+)\s*([[:alpha:]]+)\s*$`)
 
-func GetProductSize(htmlContent string) models.ProductSize {
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlContent))
-	if err != nil {
+func GetProductSize(selection *goquery.Selection) models.ProductSize {
+	if selection == nil {
 		return models.ProductSize{}
 	}
 
-	sizeSelection := doc.Find("p[data-locator=txt-pdp-weight-size]")
+	sizeSelection := selection.Find("p[data-locator=txt-pdp-weight-size]")
 	if sizeSelection.Length() != 1 {
 		return models.ProductSize{}
 	}

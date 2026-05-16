@@ -16,7 +16,12 @@ func TestExtractJSONLDReturnsMatchingTargetType(t *testing.T) {
 		</head>
 	</html>`
 
-	got := ExtractJSONLD(html, "Product")
+	selection, err := ParseSelection(html)
+	if err != nil {
+		t.Fatalf("ParseSelection() unexpected error: %v", err)
+	}
+
+	got := ExtractJSONLD(selection, "Product")
 	want := `{"@context":"https://schema.org","@graph":[{"@type":"Thing"},{"@type":"Product","name":"Milk"}]}`
 
 	if got != want {
@@ -37,7 +42,12 @@ func TestExtractJSONLDReturnsFirstJSONLDBlockWhenTargetTypeEmpty(t *testing.T) {
 		</head>
 	</html>`
 
-	got := ExtractJSONLD(html, "")
+	selection, err := ParseSelection(html)
+	if err != nil {
+		t.Fatalf("ParseSelection() unexpected error: %v", err)
+	}
+
+	got := ExtractJSONLD(selection, "")
 	want := `{"@context":"https://schema.org","@type":"https://schema.org/Product","name":"Bread"}`
 
 	if got != want {

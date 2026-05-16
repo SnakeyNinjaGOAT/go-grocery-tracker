@@ -16,37 +16,108 @@ import (
 
 type Parser struct{}
 
-func (p *Parser) ParseHTML(htmlContent string) (*models.GroceryProduct, error) {
-	asdaProductSchema := ParseAsdaProduct(htmlContent)
-	nutritionalFacts, err := ParseNutritionalValue(htmlContent)
+func (p *Parser) ParseHTML(htmlContent, interceptedJSON string) (*models.GroceryProduct, models.DiscoveredLinks, error) {
+	selection, err := parser.ParseSelection(htmlContent)
+	if err != nil {
+		log.Printf("Error parsing ASDA HTML: %v", err)
+		return nil, models.DiscoveredLinks{}, err
+	}
+
+	asdaProductSchema := ParseAsdaProduct(selection)
+	nutritionalFacts, err := ParseNutritionalValue(selection)
 	if err != nil {
 		log.Printf("Error parsing ASDA nutritional facts: %v", err)
-		return nil, err
+		return nil, models.DiscoveredLinks{}, err
 	}
-	priceInfo := helpers.GetPriceInfo(htmlContent)
+	priceInfo := helpers.GetPriceInfo(selection)
 	groceryProduct := SchemaProductToGroceryProduct(asdaProductSchema)
-	grocerySize := helpers.GetProductSize(htmlContent)
+	grocerySize := helpers.GetProductSize(selection)
 	groceryProduct.Nutrition = nutritionalFacts
 	groceryProduct.Pricing = priceInfo
 	groceryProduct.Size = grocerySize
-	return &groceryProduct, nil
+
+	discoveredLinks := GetNavigationLinks(selection, interceptedJSON)
+
+	return &groceryProduct, discoveredLinks, nil
 }
 
-type offers struct {
-	PriceCurrency string  `json:"priceCurrency"`
-	Price         float64 `json:"price"`
-	Availability  string  `json:"availability"` // "https://schema.org/InStock"
+func GetNavigationLinks(selection *goquery.Selection, breadCrumbJSON string) models.DiscoveredLinks {
+
+	discoveredLinks := models.DiscoveredLinks{
+		ProductURLs:  make([]string, 0),
+		CategoryTree: make([]models.CategoryNode, 0),
+	}
+
+	selection.Find("a[href]").Each(func(i int, s *goquery.Selection) {
+		href, exists := s.Attr("href")
+
+		if exists && strings.Contains(href, "/product/") {
+			discoveredLinks.ProductURLs = append(discoveredLinks.ProductURLs, href)
+		}
+	})
+
+	discoveredLinks.CategoryTree = GetBreadCrumbs(breadCrumbJSON)
+	return discoveredLinks
 }
 
-type brand struct {
-	Name string `json:"name"`
+type BreadCrumbJSON struct {
+	Data struct {
+		Response    int `json:"response"`
+		Breadcrumbs []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+			URL  string `json:"url"`
+		} `json:"breadcrumbs"`
+		RedirectTo   string `json:"redirectTo"`
+		CanonicalURL string `json:"canonical_url"`
+	} `json:"data"`
 }
-type SchemaProduct struct {
-	Name        string `json:"name"`
-	Image       string `json:"image"`
-	Description string `json:"description"`
-	Brand       brand  `json:"brand"`
-	Offers      offers `json:"offers"`
+
+func GetBreadCrumbs(breadcrumbJSON string) []models.CategoryNode {
+	fmt.Println(breadcrumbJSON)
+	var breadcrumbStruct BreadCrumbJSON
+	err := json.Unmarshal([]byte(breadcrumbJSON), &breadcrumbStruct)
+	if err != nil {
+		log.Printf("Error parsing ASDA breadcrumbs: %v", err)
+		return []models.CategoryNode{}
+	}
+
+	urlComponents := strings.Split(breadcrumbStruct.Data.RedirectTo, "/")
+	if len(urlComponents) == 1 {
+		log.Printf("Unable to separate breadcrumbs from URL: %s", breadcrumbStruct.Data.RedirectTo)
+		return []models.CategoryNode{}
+	}
+
+	breadCrumbNodes := make([]models.CategoryNode, 0)
+
+	for nodePosition, breadcrumb := range breadcrumbStruct.Data.Breadcrumbs {
+		node := models.CategoryNode{
+			ID:   breadcrumb.ID,
+			Name: breadcrumb.Name,
+			URL:  GetBreadCrumbURL(urlComponents, nodePosition),
+		}
+		breadCrumbNodes = append(breadCrumbNodes, node)
+
+	}
+
+	return breadCrumbNodes
+}
+
+func GetBreadCrumbURL(components []string, nodePosition int) string {
+	builder := strings.Builder{}
+	i := 1
+	nodePosition = nodePosition + 1
+	for _ = range nodePosition {
+		builder.WriteString(fmt.Sprintf("/%s", components[i]))
+		if i < len(components) {
+			i++
+		} else {
+			break
+		}
+
+	}
+
+	return builder.String()
 }
 
 func (p *Parser) ExtractPID(url string) string {
@@ -65,8 +136,25 @@ func (p *Parser) ExtractPID(url string) string {
 	return lastComponent
 }
 
-func ParseAsdaProduct(html string) SchemaProduct {
-	jsonld := parser.ExtractJSONLD(html, "Product")
+type Offers struct {
+	PriceCurrency string  `json:"priceCurrency"`
+	Price         float64 `json:"price"`
+	Availability  string  `json:"availability"` // "https://schema.org/InStock"
+}
+
+type Brand struct {
+	Name string `json:"name"`
+}
+type SchemaProduct struct {
+	Name        string `json:"name"`
+	Image       string `json:"image"`
+	Description string `json:"description"`
+	Brand       Brand  `json:"brand"`
+	Offers      Offers `json:"offers"`
+}
+
+func ParseAsdaProduct(selection *goquery.Selection) SchemaProduct {
+	jsonld := parser.ExtractJSONLD(selection, "Product")
 
 	var product SchemaProduct
 	err := json.Unmarshal([]byte(jsonld), &product)
@@ -92,24 +180,21 @@ func SchemaProductToGroceryProduct(schemaProduct SchemaProduct) models.GroceryPr
 
 // ASDA nutritional facts do not contain serving sizes
 
-func ParseNutritionalValue(htmlContent string) (models.NutritionalFacts, error) {
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlContent))
-	if err != nil {
-		log.Println("Error: " + err.Error())
-		return models.NutritionalFacts{}, err
-	}
-
+func ParseNutritionalValue(selection *goquery.Selection) (models.NutritionalFacts, error) {
 	nutritionalFacts := models.NutritionalFacts{
 		CustomAttributes: make(map[string]string),
 	}
+	if selection == nil {
+		return nutritionalFacts, fmt.Errorf("html selection not found")
+	}
 
-	nutritionalTable := doc.Find("table.chakra-table").First()
+	nutritionalTable := selection.Find("table.chakra-table").First()
 	tableRows := nutritionalTable.Find("tbody tr")
 	if tableRows.Length() == 0 {
-		tableRows = doc.Find("tbody tr")
+		tableRows = selection.Find("tbody tr")
 	}
 	if tableRows.Length() == 0 {
-		tableRows = doc.Find("tr")
+		tableRows = selection.Find("tr")
 	}
 	if tableRows.Length() == 0 {
 		return nutritionalFacts, fmt.Errorf("nutritional table rows not found")
@@ -122,8 +207,8 @@ func ParseNutritionalValue(htmlContent string) (models.NutritionalFacts, error) 
 			continue
 		}
 
-		label := normalizeCellText(cells.First().Text())
-		value := normalizeCellText(cells.Eq(1).Text())
+		label := NormalizeCellText(cells.First().Text())
+		value := NormalizeCellText(cells.Eq(1).Text())
 		if label == "" || value == "" {
 			continue
 		}
@@ -136,19 +221,19 @@ func ParseNutritionalValue(htmlContent string) (models.NutritionalFacts, error) 
 			}
 			nutritionalFacts.Calories = int16(calories)
 		case fmt.Sprintf("%v", models.Fat):
-			grams, err := getFloatFromGrams(value)
+			grams, err := GetFloatFromGrams(value)
 			if err != nil {
 				return models.NutritionalFacts{}, err
 			}
 			nutritionalFacts.TotalFatGrams = grams
 		case fmt.Sprintf("%v", models.Carbohydrate):
-			grams, err := getFloatFromGrams(value)
+			grams, err := GetFloatFromGrams(value)
 			if err != nil {
 				return models.NutritionalFacts{}, err
 			}
 			nutritionalFacts.CarbsGrams = grams
 		case fmt.Sprintf("%v", models.Protein):
-			grams, err := getFloatFromGrams(value)
+			grams, err := GetFloatFromGrams(value)
 			if err != nil {
 				return models.NutritionalFacts{}, err
 			}
@@ -160,11 +245,11 @@ func ParseNutritionalValue(htmlContent string) (models.NutritionalFacts, error) 
 	return nutritionalFacts, nil
 }
 
-func normalizeCellText(value string) string {
+func NormalizeCellText(value string) string {
 	return strings.Join(strings.Fields(strings.TrimSpace(value)), " ")
 }
 
-func getFloatFromGrams(grams string) (float64, error) {
+func GetFloatFromGrams(grams string) (float64, error) {
 	sanitizedGrams := strings.TrimSpace(grams)
 	sanitizedGrams = strings.TrimLeft(sanitizedGrams, "<>~ ")
 

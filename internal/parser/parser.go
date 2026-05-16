@@ -6,5 +6,5 @@ import (
 
 type Parser interface {
 	ExtractPID(url string) string
-	ParseHTML(htmlContent string) (*models.GroceryProduct, error)
+	ParseHTML(htmlContent, interceptedJSON string) (*models.GroceryProduct, models.DiscoveredLinks, error)
 }

@@ -1,0 +1,29 @@
+{
+  "data": {
+    "response": 200,
+    "breadcrumbs": [
+      {
+        "id": "1215135760597",
+        "name": "Meat, Poultry & Fish",
+        "url": "meat-poultry-fish"
+      },
+      {
+        "id": "910000975206",
+        "name": "Meat & Poultry",
+        "url": "meat-poultry"
+      },
+      {
+        "id": "910000975528",
+        "name": "Beef",
+        "url": "beef"
+      },
+      {
+        "id": "910000976918",
+        "name": "Beef Burgers & BBQ",
+        "url": "beef-burgers-bbq"
+      }
+    ],
+    "redirectTo": "/meat-poultry-fish/meat-poultry/beef/beef-burgers-bbq",
+    "canonical_url": ""
+  }
+}

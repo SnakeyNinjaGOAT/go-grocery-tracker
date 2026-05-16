@@ -17,18 +17,25 @@ func CleanPrice(raw string) float64 {
 	return price
 }
 
-func ExtractJSONLD(html string, targetType string) string {
+func ParseSelection(html string) (*goquery.Selection, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
 	if err != nil {
-		log.Println("Error: " + err.Error())
+		return nil, err
+	}
+
+	return doc.Selection, nil
+}
+
+func ExtractJSONLD(selection *goquery.Selection, targetType string) string {
+	if selection == nil {
 		return ""
 	}
 
 	targetType = normalizeJSONLDType(targetType)
 
 	var jsonLD string
-	doc.Find(`script[type="application/ld+json"]`).EachWithBreak(func(_ int, selection *goquery.Selection) bool {
-		block := strings.TrimSpace(selection.Text())
+	selection.Find(`script[type="application/ld+json"]`).EachWithBreak(func(_ int, scriptSelection *goquery.Selection) bool {
+		block := strings.TrimSpace(scriptSelection.Text())
 		if block == "" {
 			return true
 		}

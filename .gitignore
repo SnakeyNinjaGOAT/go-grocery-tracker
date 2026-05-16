@@ -1,2 +1,4 @@
 .idea
-./tmp
+/tmp/
+*/testdata/*
+*/internal/parser/parsers/asda/test/testdata/*

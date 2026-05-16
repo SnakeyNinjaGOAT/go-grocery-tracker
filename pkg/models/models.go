@@ -59,3 +59,14 @@ const (
 	Fibre        NutritionLabel = "Fibre"
 	Salt         NutritionLabel = "Salt"
 )
+
+type DiscoveredLinks struct {
+	ProductURLs  []string
+	CategoryTree []CategoryNode
+}
+
+type CategoryNode struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
